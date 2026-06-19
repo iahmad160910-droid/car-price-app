@@ -72,3 +72,12 @@ if st.button("💰 Estimer le prix"):
 # ----------------------------
 st.markdown("---")
 st.caption("Projet Machine Learning - Car Price Prediction 🚗")
+
+import os
+import pickle
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+def load_model():
+    model_path = os.path.join(BASE_DIR, "model_voitures.pkl")
+    return pickle.load(open(model_path, "rb"))
