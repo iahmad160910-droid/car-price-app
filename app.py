@@ -1,36 +1,51 @@
 import streamlit as st
 import pandas as pd
 import pickle
+import os
 
+# ============================
+# CONFIG
+# ============================
 st.set_page_config(
     page_title="Car Price AI",
     page_icon="🚗",
     layout="centered"
 )
 
+# ============================
+# LOAD MODEL & ENCODERS
+# ============================
 @st.cache_resource
 def load_model():
-    return pickle.load(open("model_voitures.pkl", "rb"))
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    model_path = os.path.join(base_dir, "model_voitures.pkl")
+    return pickle.load(open(model_path, "rb"))
 
 @st.cache_resource
 def load_encoders():
-    le_manufacturer = pickle.load(open("enc_manufacturer.pkl", "rb"))
-    le_fuel = pickle.load(open("enc_fuel.pkl", "rb"))
-    le_transmission = pickle.load(open("enc_transmission.pkl", "rb"))
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    le_manufacturer = pickle.load(open(os.path.join(base_dir, "enc_manufacturer.pkl"), "rb"))
+    le_fuel = pickle.load(open(os.path.join(base_dir, "enc_fuel.pkl"), "rb"))
+    le_transmission = pickle.load(open(os.path.join(base_dir, "enc_transmission.pkl"), "rb"))
     return le_manufacturer, le_fuel, le_transmission
 
-model = load_model()
-le_manufacturer, le_fuel, le_transmission = load_encoders()
+try:
+    model = load_model()
+    le_manufacturer, le_fuel, le_transmission = load_encoders()
+except Exception as e:
+    st.error(f"❌ Erreur chargement modèle : {e}")
+    st.stop()
 
-
-
+# ============================
+# UI
+# ============================
 st.title("🚗 Car Price Predictor AI")
 st.write("Estime le prix d'une voiture avec Machine Learning")
 st.markdown("---")
 
-# ----------------------------
+# -----------------------------
 # INPUTS
-# ----------------------------
+# -----------------------------
 col1, col2 = st.columns(2)
 
 with col1:
@@ -45,9 +60,9 @@ odometer = st.slider("📏 Kilométrage (km)", 0, 300000, 50000)
 
 st.markdown("---")
 
-# ----------------------------
+# -----------------------------
 # PREDICTION
-# ----------------------------
+# -----------------------------
 if st.button("💰 Estimer le prix"):
 
     data = pd.DataFrame([{
@@ -60,24 +75,14 @@ if st.button("💰 Estimer le prix"):
 
     prediction = model.predict(data)[0]
 
-    # ----------------------------
+    # -----------------------------
     # RESULT DISPLAY
-    # ----------------------------
+    # -----------------------------
     st.success(f"💰 Prix estimé : {prediction:,.0f} $")
-
     st.metric(label="Prix estimé", value=f"{prediction:,.0f} $")
 
-# ----------------------------
+# -----------------------------
 # FOOTER
-# ----------------------------
+# -----------------------------
 st.markdown("---")
 st.caption("Projet Machine Learning - Car Price Prediction 🚗")
-
-import os
-import pickle
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-def load_model():
-    model_path = os.path.join(BASE_DIR, "model_voitures.pkl")
-    return pickle.load(open(model_path, "rb"))
