@@ -2,6 +2,8 @@ import streamlit as st
 import pandas as pd
 import pickle
 import os
+import plotly.graph_objects as go
+import plotly.express as px
 
 # ============================
 # CONFIG
@@ -140,6 +142,14 @@ st.markdown("""
         font-size: 0.9rem;
         margin-top: 0.5rem;
     }
+    
+    .chart-container {
+        background: rgba(255,255,255,0.03);
+        border-radius: 20px;
+        padding: 1.5rem;
+        margin-top: 1.5rem;
+        border: 1px solid rgba(255,255,255,0.1);
+    }
     </style>
 """, unsafe_allow_html=True)
 
@@ -166,6 +176,12 @@ try:
 except Exception as e:
     st.error(f"❌ Erreur chargement modèle : {e}")
     st.stop()
+
+# ============================
+# SESSION STATE FOR HISTORY
+# ============================
+if "predictions" not in st.session_state:
+    st.session_state.predictions = []
 
 # ============================
 # HEADER
@@ -213,7 +229,7 @@ if st.button("💰 ESTIMER LE PRIX", use_container_width=True):
     
     with st.spinner("🤖 L'IA analyse les données..."):
         import time
-        time.sleep(1)  # Petit effet de chargement
+        time.sleep(0.5)
         
         data = pd.DataFrame([{
             "year": year,
@@ -224,6 +240,14 @@ if st.button("💰 ESTIMER LE PRIX", use_container_width=True):
         }])
         
         prediction = model.predict(data)[0]
+    
+    # Save to history
+    st.session_state.predictions.append({
+        "marque": manufacturer,
+        "annee": year,
+        "km": odometer,
+        "prix": prediction
+    })
     
     # ============================
     # RESULT DISPLAY
@@ -245,6 +269,132 @@ if st.button("💰 ESTIMER LE PRIX", use_container_width=True):
         st.metric("📅 Année", year)
     with col3:
         st.metric("📏 Km", f"{odometer:,}")
+    
+    # ============================
+    # GRAPHIQUE 1 : Jauge de prix
+    # ============================
+    st.markdown('<div class="chart-container">', unsafe_allow_html=True)
+    st.markdown("### 📊 Position du prix sur le marché")
+    
+    fig_gauge = go.Figure(go.Indicator(
+        mode = "gauge+number",
+        value = prediction,
+        domain = {'x': [0, 1], 'y': [0, 1]},
+        title = {'text': "Prix estimé ($)", 'font': {'size': 24, 'color': 'white'}},
+        gauge = {
+            'axis': {'range': [0, 50000], 'tickwidth': 1, 'tickcolor': "white"},
+            'bar': {'color': "#e94560"},
+            'bgcolor': "rgba(255,255,255,0.1)",
+            'borderwidth': 2,
+            'bordercolor': "rgba(255,255,255,0.2)",
+            'steps': [
+                {'range': [0, 10000], 'color': "rgba(0,176,155,0.3)"},
+                {'range': [10000, 25000], 'color': "rgba(255,193,7,0.3)"},
+                {'range': [25000, 50000], 'color': "rgba(233,69,96,0.3)"}
+            ],
+            'threshold': {
+                'line': {'color': "white", 'width': 4},
+                'thickness': 0.75,
+                'value': prediction
+            }
+        }
+    ))
+    
+    fig_gauge.update_layout(
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)',
+        font={'color': "white", 'family': "Poppins"},
+        height=350
+    )
+    
+    st.plotly_chart(fig_gauge, use_container_width=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+    
+    # ============================
+    # GRAPHIQUE 2 : Historique des prédictions
+    # ============================
+    if len(st.session_state.predictions) > 1:
+        st.markdown('<div class="chart-container">', unsafe_allow_html=True)
+        st.markdown("### 📈 Historique des estimations")
+        
+        df_hist = pd.DataFrame(st.session_state.predictions)
+        
+        fig_hist = px.bar(
+            df_hist,
+            x="marque",
+            y="prix",
+            color="annee",
+            title="Comparaison des prix par marque",
+            labels={"prix": "Prix ($)", "marque": "Marque"},
+            color_continuous_scale="Viridis"
+        )
+        
+        fig_hist.update_layout(
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)',
+            font={'color': "white", 'family': "Poppins"},
+            title_font_color='white',
+            legend_font_color='white',
+            xaxis=dict(gridcolor='rgba(255,255,255,0.1)', color='white'),
+            yaxis=dict(gridcolor='rgba(255,255,255,0.1)', color='white'),
+            height=400
+        )
+        
+        st.plotly_chart(fig_hist, use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+    
+    # ============================
+    # GRAPHIQUE 3 : Impact du kilométrage
+    # ============================
+    st.markdown('<div class="chart-container">', unsafe_allow_html=True)
+    st.markdown("### 📉 Impact du kilométrage sur le prix")
+    
+    km_range = list(range(0, 300001, 50000))
+    prices_km = []
+    
+    for km in km_range:
+        test_data = pd.DataFrame([{
+            "year": year,
+            "odometer": km,
+            "manufacturer": le_manufacturer.transform([manufacturer])[0],
+            "fuel": le_fuel.transform([fuel])[0],
+            "transmission": le_transmission.transform([transmission])[0]
+        }])
+        prices_km.append(model.predict(test_data)[0])
+    
+    fig_km = go.Figure()
+    fig_km.add_trace(go.Scatter(
+        x=km_range,
+        y=prices_km,
+        mode='lines+markers',
+        name='Prix estimé',
+        line=dict(color='#e94560', width=3),
+        marker=dict(size=8, color='#00b09b')
+    ))
+    
+    # Point actuel
+    fig_km.add_trace(go.Scatter(
+        x=[odometer],
+        y=[prediction],
+        mode='markers',
+        name='Ta voiture',
+        marker=dict(size=15, color='white', symbol='star')
+    ))
+    
+    fig_km.update_layout(
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)',
+        font={'color': "white", 'family': "Poppins"},
+        title_font_color='white',
+        legend_font_color='white',
+        xaxis=dict(title="Kilométrage (km)", gridcolor='rgba(255,255,255,0.1)', color='white'),
+        yaxis=dict(title="Prix ($)", gridcolor='rgba(255,255,255,0.1)', color='white'),
+        height=400,
+        showlegend=True
+    )
+    
+    st.plotly_chart(fig_km, use_container_width=True)
+    st.markdown('</div>', unsafe_allow_html=True)
 
 # ============================
 # FOOTER
