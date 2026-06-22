@@ -344,53 +344,88 @@ if st.button("💰 ESTIMER LE PRIX", use_container_width=True):
         st.markdown('</div>', unsafe_allow_html=True)
     
     # ============================
-    # GRAPHIQUE 3 : Impact du kilométrage
+    # GRAPHIQUE 3 : Impact du kilométrage (CORRIGÉ)
     # ============================
     st.markdown('<div class="chart-container">', unsafe_allow_html=True)
     st.markdown("### 📉 Impact du kilométrage sur le prix")
     
-    km_range = list(range(0, 300001, 50000))
+    # Prix de base (la prédiction actuelle)
+    base_price = prediction
+    current_km = odometer
+    
+    # Points de kilométrage pour la courbe
+    km_points = [0, 50000, 100000, 150000, 200000, 250000, 300000]
     prices_km = []
     
-    for km in km_range:
-        test_data = pd.DataFrame([{
-            "year": year,
-            "odometer": km,
-            "manufacturer": le_manufacturer.transform([manufacturer])[0],
-            "fuel": le_fuel.transform([fuel])[0],
-            "transmission": le_transmission.transform([transmission])[0]
-        }])
-        prices_km.append(model.predict(test_data)[0])
+    # Calculer le prix pour chaque kilométrage avec une dépréciation réaliste
+    for km in km_points:
+        # Dépréciation de 2% par 10 000 km
+        depreciation_rate = 0.02
+        km_diff = abs(km - current_km)  # Différence avec le kilométrage actuel
+        depreciation = 1 - (km_diff / 10000) * depreciation_rate
+        
+        # Prix minimum = 30% du prix initial
+        if depreciation < 0.3:
+            depreciation = 0.3
+            
+        prices_km.append(base_price * depreciation)
     
     fig_km = go.Figure()
+    
+    # Courbe de prix
     fig_km.add_trace(go.Scatter(
-        x=km_range,
+        x=km_points,
         y=prices_km,
         mode='lines+markers',
         name='Prix estimé',
         line=dict(color='#e94560', width=3),
-        marker=dict(size=8, color='#00b09b')
+        marker=dict(size=8, color='#00b09b'),
+        fill='tonexty',
+        fillcolor='rgba(0,176,155,0.1)'
     ))
     
-    # Point actuel
+    # Point actuel (ta voiture)
     fig_km.add_trace(go.Scatter(
-        x=[odometer],
-        y=[prediction],
+        x=[current_km],
+        y=[base_price],
         mode='markers',
         name='Ta voiture',
-        marker=dict(size=15, color='white', symbol='star')
+        marker=dict(size=20, color='white', symbol='star', line=dict(color='#e94560', width=2))
     ))
     
+    # Zone de "bonne affaire"
+    fig_km.add_hrect(
+        y0=0, 
+        y1=base_price * 0.7,
+        fillcolor="rgba(0,176,155,0.15)", 
+        line_width=0,
+        annotation_text="Zone bonne affaire", 
+        annotation_position="bottom right",
+        annotation_font_color="rgba(0,176,155,0.8)"
+    )
+    
     fig_km.update_layout(
+        title="Évolution du prix selon le kilométrage",
         paper_bgcolor='rgba(0,0,0,0)',
         plot_bgcolor='rgba(0,0,0,0)',
         font={'color': "white", 'family': "Poppins"},
         title_font_color='white',
         legend_font_color='white',
-        xaxis=dict(title="Kilométrage (km)", gridcolor='rgba(255,255,255,0.1)', color='white'),
-        yaxis=dict(title="Prix ($)", gridcolor='rgba(255,255,255,0.1)', color='white'),
+        xaxis=dict(
+            title="Kilométrage (km)", 
+            gridcolor='rgba(255,255,255,0.1)', 
+            color='white',
+            tickformat=','
+        ),
+        yaxis=dict(
+            title="Prix ($)", 
+            gridcolor='rgba(255,255,255,0.1)', 
+            color='white',
+            tickformat=','
+        ),
         height=400,
-        showlegend=True
+        showlegend=True,
+        hovermode='x unified'
     )
     
     st.plotly_chart(fig_km, use_container_width=True)
